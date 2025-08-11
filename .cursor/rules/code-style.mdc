@@ -1,0 +1,57 @@
+---
+description: next-template 项目编码规范（UI 组件、文件组织、数据库与暗黑模式）
+globs:
+  - "src/**/*"
+alwaysApply: true
+---
+
+## UI 与主题（必须支持暗黑模式）
+- 使用 `src/components/ui` 下的组件作为优先方案，导入路径统一使用别名 `@ui/*`（参见 `tsconfig.json` 的 `paths`）。
+  - 常用组件：`@ui/button`, `@ui/input`, `@ui/label`, `@ui/card`, `@ui/table`, `@ui/form`, `@ui/dialog`, `@ui/alert`, `@ui/tabs`, `@ui/textarea` 等。
+  - 表格展示优先使用 `@ui/table`；表单输入优先使用 `@ui/input`/`@ui/textarea` 搭配 `@ui/label` 与 `@ui/button`。
+- 暗黑模式：全站必须兼容暗黑模式。
+  - 通过 `src/components/ui/theme-provider.tsx` 中的 `ThemeProvider` 与 `next-themes` 实现，`attribute="class"`，`defaultTheme="system"`，`enableSystem`。
+  - `src/app/layout.tsx` 顶层包裹 `ThemeProvider` 并设置 `<html suppressHydrationWarning>`，组件样式应使用 Tailwind 与语义化的色彩变量（如 `text-muted-foreground`）以自动适配明暗主题。
+- 客户端与服务端组件：不要在同一文件混用。客户端组件需置顶 `"use client"` 并抽成独立文件。
+
+## 文件组织结构
+- 使用 Next.js App Router 约定：页面、布局与路由位于 `src/app/*`。
+  - 页面文件：`page.tsx`；布局文件：`layout.tsx`；服务器端路由/接口按 Next 约定放于 `src/app/**/route.ts`。
+  - 每个路由目录的 Server Actions 统一放在同级的 `actions.ts`，页面通过 `import { actionX } from "./actions"` 调用。
+- UI 组件：
+  - 通用可复用 UI 在 `src/components/ui/*`，命名与 API 保持稳定；业务级组合组件放在 `src/components/*`。
+- 数据库：
+  - 连接与实例导出位于 `src/db/index.ts`，通过 `@libsql/client` 创建 client，并用 `drizzle-orm/libsql` 的 `drizzle(client)` 构建 `db`，统一导出 `db`。
+  - 表结构在 `src/db/schema/*`，每个实体一个文件，统一导出形如 `usersTable` 的表对象。
+  - Drizzle 配置位于 `drizzle.config.ts`，`schema` 指向 `src/db/schema/*`，`out` 为 `./drizzle`。
+
+## 数据库与表规范（Drizzle ORM）
+- 命名：
+  - 表名使用下划线风格，例如：`sqliteTable("users", { ... })`；导出变量使用驼峰+Table，例如：`export const usersTable = ...`。
+  - 主键字段统一 `id`，整型自增：`int().primaryKey({ autoIncrement: true })`。
+  - 字段命名使用小写英文、下划线或简单单词（如 `name`, `age`, `email`）。
+- 约束：必要时使用 `.notNull()`、`.unique()`；根据业务需要添加索引。
+- 类型：
+  - 读类型使用 `InferSelectModel<typeof table>`；写类型使用 `InferInsertModel<typeof table>`。
+- 连接配置：
+  - 数据库 URL 取自 `process.env.DB_FILE_NAME`，本地默认回退 `file:./local.db`（见 `src/db/index.ts`）。
+  - 修改表结构后使用 drizzle-kit 生成/应用迁移，输出目录 `./drizzle`。
+
+## 代码风格与工程规范
+- TypeScript：开启严格模式，公共导出与函数签名显式标注类型；避免使用 `any`。
+- 命名：函数为动词/动词短语，变量为名词/名词短语；避免 1-2 字母的短名；保持语义清晰。
+- 组件拆分：
+  - Server Actions 与页面解耦：页面只负责渲染与绑定 `action`，业务逻辑写在 `actions.ts`。
+  - 客户端交互表单抽出 `Client` 组件，`useActionState` 等 Hook 只能在客户端组件中使用。
+- Server Actions 约定：
+  - 写操作完成后使用 `revalidatePath("/<route>")` 触发页面数据刷新。
+  - 参数校验在服务端执行，必要时使用 `zod` 进行校验。
+- 导入路径：
+  - 使用别名 `@/*` 与 `@ui/*` 代替相对路径（参见 `tsconfig.json`）。
+- Lint 与格式：
+  - 保持 ESLint 全绿；避免无用变量与未使用的导入；遵循项目已有的 Tailwind 与组件风格。
+
+## 示例（推荐实践）
+- `src/app/server-demo/actions.ts`：集中定义 `createUser`, `searchUsers` 等 Server Actions。
+- `src/app/server-demo/page.tsx`：页面 SSR 读取数据并渲染，绑定 `action`；UI 使用 `@ui/*` 组件。
+- `src/app/server-demo/SearchForm.tsx`：客户端组件，使用 `useActionState` 与 `@ui/*` 组件进行表单与结果渲染。
